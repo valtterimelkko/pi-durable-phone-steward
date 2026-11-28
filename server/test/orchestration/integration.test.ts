@@ -350,7 +350,13 @@ describe("orchestration integration", () => {
 			expect(calls).toHaveLength(0);
 			// The conversation still mirrors its committed entries.
 			const filePath = await mirrorFileOf(opened, worklogDir);
-			const lines = await readMirrorWhenWhole(filePath);
+			const deadline = Date.now() + 5_000;
+			let lines: string[] = [];
+			for (;;) {
+				lines = await readMirrorWhenWhole(filePath);
+				if (lines.some((line) => line.includes("phone_echo")) || Date.now() > deadline) break;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
 			const types = lines.map((line) => (JSON.parse(line) as Record<string, unknown>).type);
 			expect(types).toContain("message");
 			const toolCalls = lines.filter((line) => line.includes("phone_echo"));
