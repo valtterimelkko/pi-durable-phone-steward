@@ -1,7 +1,7 @@
 /**
- * item 7: the pairing rate limit's client key. Behind Caddy (loopback peer)
- * the key is the left-most X-Forwarded-For address; a direct peer — and any forwarded
- * header from a non-loopback peer, which is never trusted — uses the socket address.
+ * item 7: the pairing rate limit's client key. Behind a trusted reverse proxy the key
+ * is the proxy-controlled right-most X-Forwarded-For address; a direct peer — and any
+ * forwarded header from an untrusted peer — uses the socket address.
  */
 import { describe, expect, it } from "vitest";
 import { parseTrustedProxies, rateLimitAddress } from "../src/rate-limit-key.ts";
@@ -14,9 +14,13 @@ function req(peer: string | undefined, forwarded?: string): { headers: Record<st
 }
 
 describe("rateLimitAddress", () => {
-	it("behind a loopback peer, uses the left-most X-Forwarded-For address", () => {
-		expect(rateLimitAddress(req("127.0.0.1", "203.0.113.7, 10.0.0.2"))).toBe("203.0.113.7");
+	it("behind a loopback peer, uses the proxy-controlled right-most X-Forwarded-For address", () => {
+		expect(rateLimitAddress(req("127.0.0.1", "203.0.113.7, 10.0.0.2"))).toBe("10.0.0.2");
 		expect(rateLimitAddress(req("::1", "198.51.100.9"))).toBe("198.51.100.9");
+	});
+
+	it("ignores client-supplied earlier entries when the proxy appends the real client address", () => {
+		expect(rateLimitAddress(req("127.0.0.1", "198.51.100.99, 203.0.113.7"))).toBe("203.0.113.7");
 	});
 
 	it("behind a loopback peer without the header, uses the socket address", () => {
