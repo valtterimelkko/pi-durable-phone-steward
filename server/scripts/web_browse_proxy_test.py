@@ -1,8 +1,12 @@
-"""Offline tests for web_browse.py's enforcing proxy. Run directly or through the vitest wrapper."""
+"""Offline tests for web_browse.py's enforcing proxy and its browser sandbox. Run directly or through the vitest wrapper."""
 import asyncio
+import io
+import json
 import socket
+import sys
 import threading
 import unittest
+from contextlib import redirect_stderr
 from unittest.mock import patch
 
 import web_browse
@@ -165,6 +169,52 @@ class EnforcingProxyRebindingTest(unittest.TestCase):
 
         self.assertTrue(accepted.is_set())
         self.assertEqual(dialled, [("93.184.216.34", 443)])
+
+
+class BrowserSandboxTest(unittest.TestCase):
+    """Chromium keeps its own sandbox, and the helper refuses to browse as root."""
+
+    def test_launch_options_do_not_disable_the_sandbox(self):
+        options = web_browse.browser_launch_options()
+        self.assertNotIn("--no-sandbox", options["args"])
+        self.assertNotIn("--no-sandbox", [arg.split("=")[0] for arg in options["args"]])
+
+    def test_launch_options_enable_playwright_chromium_sandbox(self):
+        # Playwright defaults chromium_sandbox to False, i.e. it passes --no-sandbox itself.
+        options = web_browse.browser_launch_options()
+        self.assertIs(options["chromium_sandbox"], True)
+        self.assertIs(options["headless"], True)
+
+    def test_launch_option_names_are_accepted_by_python_playwright(self):
+        try:
+            import inspect
+
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright is optional and not installed here")
+        with sync_playwright() as p:
+            accepted = set(inspect.signature(p.chromium.launch).parameters)
+        self.assertLessEqual(set(web_browse.browser_launch_options()), accepted)
+
+    def test_root_is_refused_and_an_unprivileged_user_is_allowed(self):
+        refusal = web_browse.sandbox_refusal(0)
+        self.assertIsNotNone(refusal)
+        self.assertIn("root", refusal)
+        self.assertIn("unprivileged", refusal)
+        self.assertIsNone(web_browse.sandbox_refusal(1000))
+
+    def test_main_refuses_root_before_resolving_or_launching_anything(self):
+        request = json.dumps({"url": "https://example.com/", "steps": []})
+        stderr = io.StringIO()
+        with patch.object(web_browse.os, "geteuid", return_value=0), \
+                patch.object(web_browse, "public_host") as public_host, \
+                patch.object(sys, "stdin", io.StringIO(request)), \
+                redirect_stderr(stderr):
+            code = web_browse.main()
+        self.assertEqual(code, 3)
+        self.assertIn("refused:", stderr.getvalue())
+        self.assertIn("unprivileged", stderr.getvalue())
+        public_host.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,10 @@ stdout: {"url", "title", "text", "truncated", "steps"}
 
 Safety, in this process as well as in the caller (defence in depth):
 - a fresh browser context per call: no cookies, no storage, no logins, nothing persisted;
+- Chromium's own sandbox stays on, so a renderer exploit does not reach this process: the
+  helper refuses to run as root and Playwright's `chromium_sandbox` default (which passes
+  `--no-sandbox`) is overridden to True. Run the steward as an unprivileged user whose
+  host permits the sandbox (docs/ADOPTING.md, "Browser sandbox");
 - public addresses only: Chromium can reach the network only through this process's
   loopback proxy, which resolves each destination at connect time and dials the checked
   numeric address, so DNS rebinding cannot turn a validated name into loopback, private,
@@ -18,6 +22,7 @@ Safety, in this process as well as in the caller (defence in depth):
 import asyncio
 import ipaddress
 import json
+import os
 import re
 import socket
 import sys
@@ -27,6 +32,25 @@ from urllib.parse import urlparse, urlunparse
 ALLOWED = {"scroll", "click", "wait"}
 GOAL_TIMEOUT_MS = 20000
 MAX_HEAD_BYTES = 65536
+
+# No `--no-sandbox`: the renderer stays behind Chromium's own sandbox. `--disable-dev-shm-usage`
+# and `--disable-gpu` are resource choices, not isolation changes.
+BROWSER_ARGS = ["--disable-dev-shm-usage", "--disable-gpu"]
+
+
+def browser_launch_options() -> dict:
+    """Playwright launch options with Chromium's sandbox on (its default is off)."""
+    return {"headless": True, "chromium_sandbox": True, "args": list(BROWSER_ARGS)}
+
+
+def sandbox_refusal(uid: int) -> str | None:
+    """Chromium cannot keep its sandbox as root, so the helper refuses that outright."""
+    if uid == 0:
+        return (
+            "refused: the browser must not run as root; run the steward as an unprivileged "
+            "user so Chromium keeps its own sandbox (see docs/ADOPTING.md, Browser sandbox)"
+        )
+    return None
 
 
 class ProxyRefusal(Exception):
@@ -379,6 +403,10 @@ def collapse(text: str) -> str:
 
 
 def main() -> int:
+    refusal = sandbox_refusal(os.geteuid())
+    if refusal is not None:
+        print(refusal, file=sys.stderr)
+        return 3
     request = json.load(sys.stdin)
     url = str(request["url"])
     steps = list(request.get("steps", []))
@@ -398,11 +426,7 @@ def main() -> int:
     proxy.start()
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                headless=True,
-                args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
-                proxy={"server": proxy.url},
-            )
+            browser = p.chromium.launch(proxy={"server": proxy.url}, **browser_launch_options())
             try:
                 context = browser.new_context(accept_downloads=False, service_workers="block", viewport={"width": 1280, "height": 900})
 

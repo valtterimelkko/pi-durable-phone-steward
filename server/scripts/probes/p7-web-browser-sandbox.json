@@ -1,0 +1,10 @@
+[
+  {
+    "old": "BROWSER_ARGS = [\"--disable-dev-shm-usage\", \"--disable-gpu\"]",
+    "new": "BROWSER_ARGS = [\"--no-sandbox\", \"--disable-dev-shm-usage\", \"--disable-gpu\"]"
+  },
+  {
+    "old": "return {\"headless\": True, \"chromium_sandbox\": True, \"args\": list(BROWSER_ARGS)}",
+    "new": "return {\"headless\": True, \"chromium_sandbox\": False, \"args\": list(BROWSER_ARGS)}"
+  }
+]
