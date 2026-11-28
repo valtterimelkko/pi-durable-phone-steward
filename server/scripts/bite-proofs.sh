@@ -151,6 +151,10 @@ probe "P7 A10.5 web tools refuse private addresses" \
 	"test/web-tools.test.ts" "src/web-safety.ts" "p7-web-private-addresses.json"
 probe "P7 A10.5 web_browse refuses committing clicks" \
 	"test/web-tools.test.ts" "src/web-tools.ts" "p7-web-committing-click.json"
+probe "P7 A10.5 web_browse keeps Chromium's own sandbox on" \
+	"test/web-browse-proxy.test.ts" "scripts/web_browse.py" "p7-web-browser-sandbox.json"
+probe "P7 A10.5 web_browse refuses to browse as root" \
+	"test/web-browse-proxy.test.ts" "scripts/web_browse.py" "p7-web-browser-root-refusal.json"
 probe "P7 A10.5 web tools keep their per-run budget" \
 	"test/web-tools.test.ts" "src/web-tools.ts" "p7-web-budget.json"
 probe "P7 A10.7 the web tools are registered (exact tool set)" \

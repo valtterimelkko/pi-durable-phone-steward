@@ -110,6 +110,26 @@ Use your configured state directory if it is not `/var/lib/phone-steward`. The s
 also repairs the state directory mode at start-up, but it cannot chown root-owned files
 after it has dropped privileges.
 
+### Browser sandbox
+
+`web_browse` keeps Chromium's own sandbox on and refuses to start as root
+(`refused: the browser must not run as root …`). Two host facts therefore matter:
+
+- **Run the steward as an unprivileged user**, as above — never as root, not even inside a
+  container. As root the tool answers with that refusal instead of browsing.
+- **Let that user create unprivileged user namespaces.** Playwright's bundled Chromium
+  ships no setuid helper, and the unit sets `NoNewPrivileges=true` anyway, so the sandbox
+  is the kernel's user-namespace sandbox. Ubuntu 23.10+ restricts it with AppArmor
+  (`kernel.apparmor_restrict_unprivileged_userns=1`): a Chromium without a profile fails
+  with its own `No usable sandbox!` and `web_browse` reports an error — it fails closed
+  rather than browsing unsandboxed. Give that Chromium binary an AppArmor profile that
+  grants `userns,` (the distribution does this for Google Chrome in
+  `/etc/apparmor.d/chrome`), or otherwise permit user namespaces for the service user.
+
+Check it once as the service user: `web_browse` on a public page returns text, and its
+renderer processes sit in their own PID namespace (`NSpid:` in `/proc/<pid>/status` has
+more than one entry). There is deliberately no `--no-sandbox` switch to fall back to.
+
 ## Pairing the phone
 
 1. On the server, with `PHONE_STEWARD_STATE_DIR` exported to the same value the service
@@ -177,7 +197,8 @@ own process environment and never writes it to a file, a log or the unit. Voice
 - **Web tools** (`web_search`, `web_read`, `web_browse`): `web_search` needs the `ddgs`
   package (`python3 -m pip install ddgs` or your package manager); `web_browse` needs
   Python 3 with Playwright and a Chromium (`python3 -m pip install playwright` then
-  `python3 -m playwright install chromium`). Without them the other two tools still work;
+  `python3 -m playwright install chromium`), and a service user that may use Chromium's
+  sandbox ("Browser sandbox" above). Without them the other two tools still work;
   `web_browse` reports that its helper is missing. Point `PHONE_STEWARD_PYTHON` at the
   interpreter that has them.
 - **Voice** (dictation and read aloud): leave the keys unset and the Chat microphone

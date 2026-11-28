@@ -1,0 +1,6 @@
+[
+  {
+    "old": "    refusal = sandbox_refusal(os.geteuid())",
+    "new": "    refusal = None"
+  }
+]
