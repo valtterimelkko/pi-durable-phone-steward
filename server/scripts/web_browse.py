@@ -33,6 +33,60 @@ class ProxyRefusal(Exception):
     """A destination the enforcing proxy must not dial."""
 
 
+def public_v4_bytes(packed: bytes) -> bool:
+    a, b, c, _d = packed
+    if a == 0 or a == 10 or a == 127:
+        return False
+    if a == 100 and 64 <= b <= 127:
+        return False
+    if a == 169 and b == 254:
+        return False
+    if a == 172 and 16 <= b <= 31:
+        return False
+    if a == 192 and b == 168:
+        return False
+    if a == 192 and b == 0 and (c == 0 or c == 2):
+        return False
+    if a == 192 and b == 88 and c == 99:
+        return False
+    if a == 198 and (b == 18 or b == 19):
+        return False
+    if a == 198 and b == 51 and c == 100:
+        return False
+    if a == 203 and b == 0 and c == 113:
+        return False
+    return a < 224
+
+
+def public_ip(address) -> bool:
+    """The browser helper's public-address rule, matching server/src/web-safety.ts."""
+    if isinstance(address, ipaddress.IPv4Address):
+        return public_v4_bytes(address.packed)
+    groups = [int.from_bytes(address.packed[index:index + 2], "big") for index in range(0, 16, 2)]
+    g0, g1, g2, g3, g4, g5, g6, g7 = groups
+    if all(group == 0 for group in groups):
+        return False
+    if g0 == 0 and g1 == 0 and g2 == 0 and g3 == 0 and g4 == 0 and g5 == 0 and g6 == 0 and g7 == 1:
+        return False
+    if g0 == 0 and g1 == 0 and g2 == 0 and g3 == 0 and g4 == 0 and (g5 == 0xffff or g5 == 0):
+        return public_v4_bytes(bytes([g6 >> 8, g6 & 255, g7 >> 8, g7 & 255]))
+    if g0 == 0x64 and g1 == 0xff9b and g2 == 0 and g3 == 0 and g4 == 0 and g5 == 0:
+        return public_v4_bytes(bytes([g6 >> 8, g6 & 255, g7 >> 8, g7 & 255]))
+    if (g0 & 0xffc0) == 0xfe80:
+        return False
+    if (g0 & 0xfe00) == 0xfc00:
+        return False
+    if (g0 & 0xff00) == 0xff00:
+        return False
+    if g0 == 0x2001 and g1 == 0x0db8:
+        return False
+    if g0 == 0x2001 and g1 == 0:
+        return False
+    if g0 == 0x2002:
+        return False
+    return bool(address.is_global)
+
+
 def split_host_port(authority: str, default_port: int) -> tuple[str, int]:
     authority = authority.strip()
     if authority.startswith("["):
@@ -72,7 +126,7 @@ def resolve_public_addresses(host: str, port) -> list[str]:
         for info in infos:
             raw = info[4][0]
             address = ipaddress.ip_address(raw.split("%")[0])
-            if not address.is_global:
+            if not public_ip(address):
                 raise ProxyRefusal("host resolves to a non-public address")
             if raw not in addresses:
                 addresses.append(raw)

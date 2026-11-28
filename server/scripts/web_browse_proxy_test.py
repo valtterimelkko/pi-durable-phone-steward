@@ -12,6 +12,10 @@ def addrinfo(host, port):
     return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (host, port))]
 
 
+def addrinfo6(host, port):
+    return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", (host, port, 0, 0))]
+
+
 class OpenPublicConnectionTest(unittest.IsolatedAsyncioTestCase):
     async def test_dials_the_validated_ip_address_not_the_hostname(self):
         real_getaddrinfo = socket.getaddrinfo
@@ -67,6 +71,24 @@ class OpenPublicConnectionTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(web_browse.socket, "getaddrinfo", side_effect=fake_getaddrinfo):
             with self.assertRaises(web_browse.ProxyRefusal):
                 await web_browse.open_public_connection("victim.test", 443, opener=fake_open_connection)
+
+
+class PublicAddressRulesTest(unittest.TestCase):
+    def test_multicast_special_and_translated_internal_addresses_are_rejected(self):
+        cases = {
+            "224.0.0.1": addrinfo("224.0.0.1", 443),
+            "192.88.99.1": addrinfo("192.88.99.1", 443),
+            "64:ff9b::7f00:1": addrinfo6("64:ff9b::7f00:1", 443),
+            "64:ff9b::a00:1": addrinfo6("64:ff9b::a00:1", 443),
+        }
+        for ip, answer in cases.items():
+            with self.subTest(ip=ip), patch.object(web_browse.socket, "getaddrinfo", return_value=answer):
+                with self.assertRaises(web_browse.ProxyRefusal):
+                    web_browse.resolve_public_addresses("victim.test", 443)
+
+    def test_nat64_to_a_public_ipv4_address_is_allowed(self):
+        with patch.object(web_browse.socket, "getaddrinfo", return_value=addrinfo6("64:ff9b::808:808", 443)):
+            self.assertEqual(web_browse.resolve_public_addresses("victim.test", 443), ["64:ff9b::808:808"])
 
 
 class RewriteTest(unittest.TestCase):
