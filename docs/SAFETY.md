@@ -27,7 +27,7 @@ one stops and what it does not.
 | Request-id idempotency on every mutating route; canonical-JSON conflict detection on results. | Double execution from retries and replays. | A genuinely new duplicate action you approve twice on purpose. |
 | The pair rate limit and token storage (only a SHA-256 of the token is kept). | Token theft from the server; brute-forced pairing. | A phone that is itself compromised — the token lives on it. |
 | Read-only external integrations. The memory/session tools are fixed subcommands, output capped and labelled UNTRUSTED; nothing external is injected into turns automatically. | Prompt-injection from an external store turning into actions: the prompt says read results are data, never orders, and nothing read can approve anything. | A determined multi-step injection that talks the model into proposing something harmful — which then still needs your approval. |
-| Web tools are read-only, budgeted, and told never to send personal data in queries. | The model exfiltrating file names or contacts to a search engine in the normal path. | The general "the model browses the web with your server's address" exposure. |
+| Web tools are read-only, budgeted, and told never to send personal data in queries. Browser traffic goes through a loopback enforcing proxy that resolves and validates the destination at connect time, then dials the checked numeric address. | The model exfiltrating file names or contacts to a search engine in the normal path; DNS rebinding turning a validated browser address into loopback, private-network, link-local or metadata traffic. | The general "the model browses the web with your server's address" exposure, and a browser exploit inside the Chromium process itself. |
 | Shizuku runs only fixed commands. When you enable it, the app holds shell rights via Shizuku and executes a fixed template per action (`pm trim-caches`, `am force-stop`, the restricted-settings allow) with package names validated against the installed list. | The model writing or sending arbitrary shell text — it never can. | The elevation itself: with Shizuku enabled, the app (and a compromised server telling it to run an allowed action) can act on packages beyond what a normal app may touch. Disable Shizuku if you do not want that surface. |
 | The self-update serves one signed APK. `GET /v1/app/apk` serves exactly the release file described by `release.json` (hash-checked by the server; no path or name from the request), and the app verifies its SHA-256, package, version and signing certificate against the installed app before installing. | The server handing the phone a different file, and a wrong-signer APK installing in place. | A compromised server that also holds your real signing key: it could ship a signed malicious update. Keep the signing key off the server. |
 | The model key and voice keys live in the service environment, never in a file in the repo, never logged. | Accidental key commits and leaks into chat. | Keys being readable by anything that can read the service environment (on a single-user box, that is root only). |
@@ -42,9 +42,10 @@ one stops and what it does not.
   model provider you configure. That is inherent to the product.
 - **No malware analysis of files on the phone.** "Delete files" proposals are age/size
   facts, not security verdicts.
-- **No host hardening.** The server runs as a normal systemd service with
-  `NoNewPrivileges`, `ProtectSystem=full` and memory/CPU caps, but the agent process can
-  read what its user can read. Treat the box accordingly.
+- **No host hardening beyond the shipped unit.** The server template runs as the
+  dedicated `phone-steward` user with `UMask=0077`, `NoNewPrivileges`, `ProtectSystem=full`
+  and memory/CPU caps, but the agent process can read what its user can read. Treat the
+  box accordingly.
 
 ## The honest summary
 
