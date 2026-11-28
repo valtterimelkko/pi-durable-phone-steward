@@ -14,15 +14,21 @@ Type=simple
 # One process owns the SQLite storage; the CLI reaches a running instance only through
 # the admin socket, never the file. bin/steward-serve reads the provider key from
 # PHONE_STEWARD_MODEL_KEY (or PHONE_STEWARD_KEY_FILE) at start.
-# Replace the paths below with your own checkout and user.
+# Replace the paths below with your own checkout. Create the service account and its
+# state directory once before enabling the unit (see docs/ADOPTING.md):
+#   useradd --system --home /var/lib/phone-steward --shell /usr/sbin/nologin phone-steward
+#   install -d -o phone-steward -g phone-steward -m 0700 /var/lib/phone-steward
+User=phone-steward
+Group=phone-steward
+UMask=0077
 WorkingDirectory=/opt/phone-steward/server
 ExecStart=/opt/phone-steward/bin/steward-serve
 Environment=NODE_ENV=production
 Environment=PHONE_STEWARD_STATE_DIR=/var/lib/phone-steward
 Environment=PHONE_STEWARD_HOST=127.0.0.1
 Environment=PHONE_STEWARD_PORT=7461
-# The reverse proxy's addresses the pairing rate limit trusts its X-Forwarded-For from
-# (loopback is always trusted). Example for a proxy on the documentation range:
+# The reverse proxy's addresses whose right-most X-Forwarded-For entry the pairing rate
+# limit trusts (loopback is always trusted). Example for a proxy on the documentation range:
 # Environment=PHONE_STEWARD_TRUSTED_PROXIES=198.51.100.0/24
 # External integrations, all off by default: schedules, orchestration, notifications.
 Environment=PHONE_STEWARD_SCHEDULES=off
@@ -33,7 +39,8 @@ Environment=PHONE_STEWARD_SCHEDULES=off
 # Optional: absent on a host with no voice keys, and the routes then answer 503.
 EnvironmentFile=-/etc/phone-steward/voice.env
 # Model provider key: keep it out of this file. Either list it in an EnvironmentFile
-# root-readable only, or write it to a file and set PHONE_STEWARD_KEY_FILE here.
+# (systemd reads it before dropping privileges), or write it to a file readable by the
+# phone-steward account and set PHONE_STEWARD_KEY_FILE here.
 # Environment=PHONE_STEWARD_KEY_FILE=/etc/phone-steward/model.key
 Restart=always
 RestartSec=5

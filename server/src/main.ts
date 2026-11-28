@@ -8,7 +8,6 @@
  * always runs, and external calls go through the integration's outbox, which never blocks a
  * run when the external tool is down or disabled.
  */
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { loadConfig, type StewardConfig } from "./config.ts";
@@ -25,6 +24,7 @@ import { Runs } from "./run-tracking.ts";
 import { closeRun } from "./run-tracking.ts";
 import { startLiveSweeper, sweepLiveSessions } from "./live/sessions.ts";
 import { exitOnHarnessFailure } from "./harness-failure.ts";
+import { prepareStateDir, protectStateDb } from "./state-permissions.ts";
 
 /** Close runs a crash left open: their submissions are gone with the old process. */
 async function sweepStaleRuns(harness: import("@earendil-works/pi-durable").Harness, root: import("@earendil-works/pi-durable").Conversation): Promise<void> {
@@ -42,7 +42,7 @@ async function sweepStaleRuns(harness: import("@earendil-works/pi-durable").Harn
 
 async function main(): Promise<void> {
 	const config: StewardConfig = loadConfig();
-	mkdirSync(config.stateDir, { recursive: true });
+	prepareStateDir(config.stateDir);
 	setTimeZone(config.timeZone);
 	const integrations = await loadIntegrations(config.orchestration);
 	const opened = await openStewardHarness({
@@ -54,6 +54,7 @@ async function main(): Promise<void> {
 		projectMemory: () => readProjectMemory(config.stateDir),
 		orchestrationReads: { config: config.orchestration },
 	});
+	protectStateDb(join(config.stateDir, "steward.sqlite"));
 	const { harness, root } = opened;
 	// Pi Durable 1.2+: a storage error fails the whole harness; exit so systemd restarts the service.
 	void exitOnHarnessFailure(harness.closed, { log: (line) => console.error(line), exit: (code) => process.exit(code) });

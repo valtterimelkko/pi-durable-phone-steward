@@ -80,6 +80,36 @@ For a machine that restarts, use the systemd template in `systemd/`: copy
 `systemctl daemon-reload && systemctl enable --now phone-steward`. A nightly SQLite
 backup unit (`phone-steward-backup.{service,timer}`) sits beside it.
 
+The service runs as the dedicated `phone-steward` account, never as root. Create the
+account and the state directory before enabling the unit:
+
+```bash
+sudo useradd --system --home /var/lib/phone-steward --shell /usr/sbin/nologin phone-steward
+sudo install -d -o phone-steward -g phone-steward -m 0700 /var/lib/phone-steward
+```
+
+If you use `PHONE_STEWARD_KEY_FILE`, that file must be readable by `phone-steward`
+(for example owner `phone-steward`, mode `0400` or `0600`). A key listed in systemd's
+`EnvironmentFile` is read before the process drops privileges.
+
+### Migrating an existing root-run install
+
+Existing installations created while the unit ran as root need one ownership repair and
+one restart:
+
+```bash
+sudo systemctl stop phone-steward
+sudo chown -R phone-steward:phone-steward /var/lib/phone-steward
+sudo chmod 0700 /var/lib/phone-steward
+sudo chmod 0600 /var/lib/phone-steward/steward.sqlite* 2>/dev/null || true
+sudo systemctl daemon-reload
+sudo systemctl start phone-steward
+```
+
+Use your configured state directory if it is not `/var/lib/phone-steward`. The service
+also repairs the state directory mode at start-up, but it cannot chown root-owned files
+after it has dropped privileges.
+
 ## Pairing the phone
 
 1. On the server, with `PHONE_STEWARD_STATE_DIR` exported to the same value the service
@@ -234,8 +264,13 @@ server {
 
 Then set `PHONE_STEWARD_TRUSTED_PROXIES` to the proxy's addresses so the pairing rate
 limit reads the real client address from `X-Forwarded-For` (loopback is always trusted).
-Point the app at `https://steward.example.com` when you pair (the app refuses cleartext
-to anything but loopback and the Android emulator host `10.0.2.2`).
+Both examples above replace any client-supplied `X-Forwarded-For` with the address the
+proxy itself observed. The steward uses the right-most entry, the one controlled by the
+closest proxy, so even a proxy that appends the real client address leaves earlier
+client-supplied entries unused. Never use a proxy configuration that passes a client-
+supplied header through unchanged. Point the app at `https://steward.example.com` when
+you pair (the app refuses cleartext to anything but loopback and the Android emulator
+host `10.0.2.2`).
 
 ## A prompt for your coding agent
 

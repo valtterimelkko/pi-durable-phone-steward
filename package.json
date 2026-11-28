@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "npm --prefix server test",
+    "typecheck": "npm --prefix server run typecheck"
+  }
+}

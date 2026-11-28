@@ -1,7 +1,8 @@
 /**
  * The pairing rate limit's client key (correction 04 item 7; ).
  *
- * Behind a trusted reverse proxy the key is the left-most X-Forwarded-For address; a direct
+ * Behind a trusted reverse proxy the key is the right-most X-Forwarded-For address: the entry
+ * the closest proxy controlled, with any client-supplied earlier entries ignored. A direct
  * peer, or a forwarded header from an untrusted peer, uses the socket address. Loopback is
  * always trusted. In production Caddy runs in Docker and connects from the bridge network,
  * so the unit lists that subnet in PHONE_STEWARD_TRUSTED_PROXIES (IPv4 addresses or CIDRs).
@@ -63,6 +64,6 @@ export function rateLimitAddress(req: RequestLike, trusted: readonly TrustedRang
 	const headers = (req.headers ?? {}) as Record<string, unknown>;
 	const forwarded = headers["x-forwarded-for"];
 	if (typeof forwarded !== "string") return peer;
-	const leftMost = forwarded.split(",")[0]?.trim();
-	return leftMost !== undefined && leftMost !== "" ? leftMost : peer;
+	const entries = forwarded.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+	return entries.length > 0 ? entries[entries.length - 1]! : peer;
 }

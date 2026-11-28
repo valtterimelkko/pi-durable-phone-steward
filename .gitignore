@@ -22,3 +22,6 @@ docs/validation/**/*.jpg
 docs/validation/**/*.jpeg
 docs/validation/**/*.png
 docs/validation/**/*.webp
+
+# Python bytecode from the web_browse proxy test
+__pycache__/

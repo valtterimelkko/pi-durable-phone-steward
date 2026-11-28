@@ -68,7 +68,9 @@ PHONE_STEWARD_STATE_DIR=/tmp/steward-state PHONE_STEWARD_PORT=7461 \
 cd app && ./gradlew assembleDebug        # install the APK on your phone and pair
 ```
 
-Full walk-through: [`docs/ADOPTING.md`](docs/ADOPTING.md).
+Full walk-through: [`docs/ADOPTING.md`](docs/ADOPTING.md). Systemd installs run as the
+dedicated `phone-steward` account; if you installed an older root-run unit, the migration
+steps are in `docs/ADOPTING.md` ("Migrating an existing root-run install").
 
 ## Documentation
 
